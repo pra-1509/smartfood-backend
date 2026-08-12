@@ -18,14 +18,28 @@ dotenv.config();
 const app = express();
 const port = process.env.PORT || 5001;
 
-const allowedOrigins = [process.env.CLIENT_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"].filter(Boolean);
+// Build allowed origins from env (comma-separated) plus local dev hosts
+const clientOriginEnv = process.env.CLIENT_ORIGIN || "";
+const envOrigins = clientOriginEnv
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+const allowedOrigins = Array.from(new Set([...envOrigins, "http://localhost:5173", "http://127.0.0.1:5173"]));
 
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-        return;
+      // Allow non-browser requests (e.g., server-to-server, curl)
+      if (!origin) return callback(null, true);
+
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+
+      // Allow Vercel preview domains (subdomains under vercel.app)
+      try {
+        const hostname = new URL(origin).hostname;
+        if (hostname && hostname.endsWith(".vercel.app")) return callback(null, true);
+      } catch (err) {
+        // ignore parse errors and fall through to deny
       }
 
       callback(new Error("Not allowed by CORS"));
